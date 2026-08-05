@@ -1,44 +1,76 @@
 import axios from "axios";
 import FormData from "form-data";
-import { Express } from "express";
-
 import { env } from "../config/env";
-import { MarkerUploadResponse } from "../types/marker.types";
 
-class MarkerService {
-  async submitDocument(
-    file: Express.Multer.File,
-  ): Promise<MarkerUploadResponse> {
-    const formData = new FormData();
+export const extractObservations = async (
+  fileBuffer: Buffer,
+  fileName: string
+) => {
+  const formData = new FormData();
 
-    formData.append("file", file.buffer, {
-      filename: file.originalname,
-      contentType: file.mimetype,
-    });
+  formData.append("file", fileBuffer, {
+    filename: fileName,
+  });
 
-    formData.append("output_format", "markdown");
-    formData.append("mode", "balanced");
-
-    try {
-      const response = await axios.post<MarkerUploadResponse>(
-        env.MARKER_API_URL,
-        formData,
-        {
-          headers: {
-            ...formData.getHeaders(),
-            "X-Api-Key": env.MARKER_API_KEY,
+  formData.append(
+    "page_schema",
+    JSON.stringify({
+      type: "object",
+      properties: {
+        observations: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              testName: { type: "string" },
+              value: { type: "number" },
+              unit: { type: "string" },
+              referenceLow: { type: "number" },
+              referenceHigh: { type: "number" },
+            },
+            required: [
+              "testName",
+              "value",
+              "unit",
+              "referenceLow",
+              "referenceHigh",
+            ],
           },
         },
-      );
+      },
+      required: ["observations"],
+    })
+  );
 
-      return response.data;
-    } catch (error: any) {
-      throw new Error(
-        error.response?.data?.message ||
-          "Failed to submit document to Marker API",
-      );
+  formData.append("output_format", "json");
+
+  const submitResponse = await axios.post(
+    "https://www.datalab.to/api/v1/extract",
+    formData,
+    {
+      headers: {
+        ...formData.getHeaders(),
+        "X-API-Key": env.MARKER_API_KEY,
+      },
     }
-  }
-}
+  );
 
-export default new MarkerService();
+  const requestCheckUrl = submitResponse.data.request_check_url;
+
+  while (true) {
+    const response = await axios.get(requestCheckUrl, {
+      headers: {
+        "X-API-Key": env.MARKER_API_KEY,
+      },
+    });
+    if (response.data.status === "complete") {
+      return JSON.parse(response.data.extraction_schema_json);
+    }
+
+    if (response.data.status === "failed") {
+      throw new Error(response.data.error);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+};

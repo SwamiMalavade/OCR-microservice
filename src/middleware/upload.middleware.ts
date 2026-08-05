@@ -14,10 +14,12 @@ const fileFilter: multer.Options["fileFilter"] = (req, file, cb) => {
     return cb(null, true);
   }
 
-  return cb(new Error("Unsupported file type"));
+  cb(new Error("Unsupported file type"));
 };
 
-export const uploadMiddleware = multer({
+const upload = multer({
   storage,
   fileFilter,
-}).single("file");
+});
+
+export default upload;

@@ -1,6 +1,7 @@
 import express from "express";
 import morgan from "morgan";
-import ocrRoutes from "./routes/ocr.routes";
+
+import extractRoutes from "./routes/extract.routes";
 
 const app = express();
 
@@ -8,12 +9,18 @@ app.use(express.json());
 app.use(morgan("dev"));
 
 app.get("/", (req, res) => {
-  res.status(200).json({
+  res.json({
     success: true,
-    message: "Medical OCR Service is running",
+    message: "Medical OCR Service is Running",
   });
 });
 
-app.use("/", ocrRoutes);
+app.get("/health", (req, res) => {
+  res.json({
+    status: "OK",
+  });
+});
+
+app.use("/", extractRoutes);
 
 export default app;
